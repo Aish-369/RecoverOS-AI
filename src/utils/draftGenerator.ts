@@ -33,7 +33,7 @@ export function generateFollowUpDrafts(
   const customerName = invoice.customerName;
   const milestone = invoice.projectMilestone || 'Agreed Deliverables';
   const upiId = profile.upiId || '';
-  const agencyName = profile.businessName;
+  const agencyName = profile.businessName?.trim() || 'Our Accounts Team';
   const udyamNumber = profile.msmeRegistrationNumber || '';
 
   // 1. Gentle Reminder

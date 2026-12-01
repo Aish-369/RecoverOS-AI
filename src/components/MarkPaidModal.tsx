@@ -9,7 +9,7 @@
 import React, { useState } from 'react';
 import { X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Invoice, PaymentRecord } from '../types';
-import { formatINR } from '../utils/agingEngine';
+import { formatINR, parseStrictDateOnly } from '../utils/agingEngine';
 
 interface MarkPaidModalProps {
   invoice: Invoice;
@@ -39,13 +39,20 @@ export const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (isNaN(amountReceived) || amountReceived <= 0) {
+    const roundedAmount = Math.round(amountReceived * 100) / 100;
+
+    if (isNaN(roundedAmount) || roundedAmount <= 0) {
       setError('Payment amount must be greater than zero.');
       return;
     }
 
-    if (amountReceived > currentBalance) {
+    if (roundedAmount > currentBalance + 0.009) {
       setError(`Payment cannot exceed the outstanding balance of ${formatINR(currentBalance)}.`);
+      return;
+    }
+
+    if (!parseStrictDateOnly(paymentDate)) {
+      setError('Please enter a valid calendar payment date.');
       return;
     }
 
@@ -54,13 +61,15 @@ export const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
       return;
     }
 
+    const safeAmount = Math.min(roundedAmount, currentBalance);
+
     const record: PaymentRecord = {
       id: `pay_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       workspaceId: invoice.workspaceId,
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
       customerName: invoice.customerName,
-      amount: amountReceived,
+      amount: safeAmount,
       paymentDate,
       referenceNumber: refNumber.trim(),
       paymentMethod: method,
@@ -69,7 +78,7 @@ export const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
       recordedAt: new Date().toISOString(),
     };
 
-    onConfirmPayment(record, amountReceived);
+    onConfirmPayment(record, safeAmount);
   };
 
   return (

@@ -169,7 +169,15 @@ export const DraftModal: React.FC<DraftModalProps> = ({
           </div>
           <div>
             <span className="text-slate-400">Status:</span>{' '}
-            <strong className="text-rose-600 font-semibold">{invoice.daysOverdue}d Overdue</strong>
+            {invoice.status === 'disputed' ? (
+              <strong className="text-rose-600 font-semibold">In Dispute</strong>
+            ) : invoice.daysOverdue > 0 ? (
+              <strong className="text-rose-600 font-semibold">{invoice.daysOverdue}d Overdue</strong>
+            ) : invoice.daysOverdue === 0 ? (
+              <strong className="text-amber-700 font-semibold">Due Today</strong>
+            ) : (
+              <strong className="text-emerald-700 font-semibold">Due in {Math.abs(invoice.daysOverdue)}d</strong>
+            )}
           </div>
         </div>
 

@@ -34,6 +34,7 @@ interface DashboardViewProps {
   onOpenDraft: (invoice: Invoice, action?: RecoveryAction) => void;
   onOpenMarkPaid: (invoice: Invoice) => void;
   onNavigateToInvoices: (statusFilter?: string) => void;
+  onNavigateToActions: () => void;
   onNavigateToCsv: () => void;
   onOpenAddInvoice: () => void;
   onSeedDemoData: () => void;
@@ -50,12 +51,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenDraft,
   onOpenMarkPaid,
   onNavigateToInvoices,
+  onNavigateToActions,
   onNavigateToCsv,
   onOpenAddInvoice,
   onSeedDemoData,
   onOpenHelp,
 }) => {
   const isZeroState = invoices.length === 0;
+  const overdueFollowUpsCount = prioritizedActions.filter(
+    (a) => a.daysOverdue > 0 && a.urgency !== 'low'
+  ).length;
 
   // Visual aging distribution math
   const totalReceivables = Math.max(1, summary.totalReceivables);
@@ -206,7 +211,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             {/* Metric 3: Follow-ups Due (Priority Action items) */}
             <div 
-              onClick={() => onNavigateToInvoices('overdue_0_30')}
+              onClick={onNavigateToActions}
               className="bg-white border border-slate-200 rounded-xl p-5 hover:border-slate-300 transition-all cursor-pointer shadow-xs"
             >
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
@@ -214,13 +219,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
               </div>
               <div className="mt-2 text-2xl font-bold text-amber-700 font-mono tabular-nums">
-                {prioritizedActions.length} Accounts
+                {overdueFollowUpsCount} Accounts
               </div>
               <div className="mt-2 text-xs text-slate-500 flex items-center justify-between">
                 <span className="text-amber-800 font-medium">
                   {summary.statutory43BAtRiskCount} in 43B(h) window
                 </span>
-                <span className="text-amber-600 font-medium">Requires Action</span>
+                <span className="text-amber-600 font-medium">View Queue</span>
               </div>
             </div>
 
@@ -444,13 +449,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <span className="text-slate-400 font-mono text-xs">
                               {action.invoiceNumber}
                             </span>
-                            {action.urgency === 'critical' ? (
+                            {matchedInv.status === 'disputed' ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700">
+                                Disputed · Paused
+                              </span>
+                            ) : action.daysOverdue <= 0 ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
+                                {action.daysOverdue === 0 ? 'Due Today' : `Due in ${Math.abs(action.daysOverdue)}d`}
+                              </span>
+                            ) : action.urgency === 'critical' ? (
                               <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
                                 Critical · {action.daysOverdue}d Overdue
                               </span>
-                            ) : (
+                            ) : action.urgency === 'high' ? (
                               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-900">
                                 High · {action.daysOverdue}d Overdue
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700">
+                                Follow-up · {action.daysOverdue}d Overdue
                               </span>
                             )}
                           </div>

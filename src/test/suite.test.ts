@@ -11,11 +11,12 @@ import {
   categorizeInvoiceAging,
   evaluateMsmeStatutoryStatus,
   filterPaymentsByPeriod,
-  computeAgingSummary
+  computeAgingSummary,
+  generatePrioritizedActions
 } from '../utils/agingEngine';
 import { validateAndNormalizeRows, parseCSVText } from '../utils/csvParser';
-import { validatePhoneForWhatsApp, validateEmail } from '../utils/draftGenerator';
-import { Invoice, PaymentRecord } from '../types';
+import { validatePhoneForWhatsApp, validateEmail, generateFollowUpDrafts } from '../utils/draftGenerator';
+import { Invoice, PaymentRecord, BusinessProfile } from '../types';
 
 let passed = 0;
 let failed = 0;
@@ -470,8 +471,69 @@ test('Time-of-Day Invariance: Validates that afternoon and late-night reference 
   assert.equal(calculateDaysOverdue(due, nextDayRef), 1);
 });
 
+// 15. Action Queue Prioritization & Draft Fallbacks
+test('Action Queue & Drafts: Ranks 31-44d Section 43B(h) cliff above 1-15d, handles day 0 & blank agency name cleanly', () => {
+  const mkInv = (id: string, daysOverdue: number, status: Invoice['status'], total: number): Invoice => ({
+    id,
+    workspaceId: 'ws_test',
+    invoiceNumber: `INV-${id}`,
+    customerName: `Client ${id}`,
+    issueDate: '2026-08-01',
+    dueDate: '2026-09-01',
+    totalAmount: total,
+    paidAmount: 0,
+    balanceAmount: total,
+    daysOverdue,
+    status,
+    isMsmeEligible: true,
+    msmeStatutoryStatus: 'within_statutory_limit',
+    createdAt: '2026-08-01T00:00:00Z',
+  });
+
+  const actions = generatePrioritizedActions([
+    mkInv('due_today', 0, 'current', 100000),
+    mkInv('early', 10, 'overdue_0_30', 100000),
+    mkInv('cliff', 35, 'overdue_31_44', 100000),
+    mkInv('disputed', 50, 'disputed', 500000),
+    mkInv('paid', 40, 'paid', 200000),
+  ]);
+
+  // Paid invoice must be excluded
+  assert.equal(actions.some((a) => a.invoiceId === 'paid'), false);
+  // 31-44d Section 43B(h) cliff must rank #1
+  assert.equal(actions[0].invoiceId, 'cliff');
+  assert.equal(actions[0].urgency, 'critical');
+  assert.equal(actions[0].defaultTone, 'statutory_43b');
+  // Disputed invoice must rank lowest with urgency 'low'
+  assert.equal(actions[actions.length - 1].invoiceId, 'disputed');
+  assert.equal(actions[actions.length - 1].urgency, 'low');
+  // Due today wording must not say "Due in 0 days"
+  const dueTodayAct = actions.find((a) => a.invoiceId === 'due_today')!;
+  assert.match(dueTodayAct.reason, /due today/i);
+
+  // Blank profile fallback in draft generator must not emit trailing middot
+  const blankProfile: BusinessProfile = {
+    id: 'p1',
+    workspaceId: 'ws_test',
+    businessName: '',
+    entityType: 'B2B Consultancy',
+    gstin: '',
+    msmeRegistrationNumber: '',
+    isMsmeRegistered: false,
+    standardPaymentTermDays: 30,
+    upiId: '',
+    contactPerson: '',
+    email: '',
+    phone: '',
+  };
+  const drafts = generateFollowUpDrafts(mkInv('due_today', -5, 'current', 50000), blankProfile);
+  assert.equal(drafts.gentle.subject.endsWith('· '), false);
+  assert.match(drafts.gentle.subject, /Our Accounts Team/);
+});
+
 console.log(`\nTest results: ${passed} passed, ${failed} failed.\n`);
 if (failed > 0) {
   process.exit(1);
 }
+
 

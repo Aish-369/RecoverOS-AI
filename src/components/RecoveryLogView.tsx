@@ -21,10 +21,11 @@ export const RecoveryLogView: React.FC<RecoveryLogViewProps> = ({
   const totalRecovered = logs.reduce((acc, item) => acc + item.amount, 0);
 
   const handleExportAuditCSV = () => {
+    const esc = (val: string | number | undefined) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const csvContent = [
       'Invoice Number,Customer Name,Amount (INR),Payment Date,Reference / UTR,Method,Verification Status,Notes,Recorded At',
       ...logs.map((l) => 
-        `"${l.invoiceNumber}","${l.customerName}",${l.amount},"${l.paymentDate}","${l.referenceNumber}","${l.paymentMethod}","${l.verificationStatus}","${l.notes}","${l.recordedAt}"`
+        `${esc(l.invoiceNumber)},${esc(l.customerName)},${l.amount},${esc(l.paymentDate)},${esc(l.referenceNumber)},${esc(l.paymentMethod)},${esc(l.verificationStatus)},${esc(l.notes)},${esc(l.recordedAt)}`
       )
     ].join('\n');
 
@@ -113,6 +114,13 @@ export const RecoveryLogView: React.FC<RecoveryLogViewProps> = ({
                     <p className="text-[11px] text-slate-400 mt-1">
                       When payments arrive, click "Record Payment" on any invoice to record the bank transaction.
                     </p>
+                    <button
+                      type="button"
+                      onClick={onNavigateToInvoices}
+                      className="mt-3 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                    >
+                      Go to Invoices & Receivables →
+                    </button>
                   </td>
                 </tr>
               ) : (

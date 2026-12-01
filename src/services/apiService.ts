@@ -55,15 +55,17 @@ class ApiService {
         const json = await res.json();
         if (json.success && json.data) {
           this.isServerHealthy = true;
-          // Synchronize to localStorage for offline cache
-          storage.saveProfile(json.data.profile);
-          storage.saveInvoices(json.data.invoices);
-          storage.savePayments(json.data.payments);
+          const profile = json.data.profile;
+          const freshInvoices = storage.rehydrateInvoices(json.data.invoices || [], profile?.isMsmeRegistered || false);
+          // Synchronize to localStorage for offline cache without triggering spurious audit events
+          storage.saveProfile(profile, false);
+          storage.saveInvoices(freshInvoices);
+          storage.savePayments(json.data.payments || []);
           return {
             workspaceId,
-            profile: json.data.profile,
-            invoices: json.data.invoices,
-            payments: json.data.payments,
+            profile,
+            invoices: freshInvoices,
+            payments: json.data.payments || [],
             auditLogs: json.data.auditLogs || [],
           };
         }

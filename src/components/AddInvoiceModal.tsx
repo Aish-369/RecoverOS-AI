@@ -6,16 +6,18 @@
 import React, { useState } from 'react';
 import { X, Plus, Calendar, DollarSign } from 'lucide-react';
 import { Invoice, BusinessProfile } from '../types';
-import { calculateDaysOverdue, categorizeInvoiceAging, evaluateMsmeStatutoryStatus } from '../utils/agingEngine';
+import { calculateDaysOverdue, categorizeInvoiceAging, evaluateMsmeStatutoryStatus, parseStrictDateOnly } from '../utils/agingEngine';
 
 interface AddInvoiceModalProps {
   profile: BusinessProfile;
+  existingInvoices?: Invoice[];
   onClose: () => void;
   onAddInvoice: (invoice: Invoice) => void;
 }
 
 export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
   profile,
+  existingInvoices = [],
   onClose,
   onAddInvoice,
 }) => {
@@ -38,8 +40,33 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || totalAmount <= 0 || !dueDate) {
+    setError(null);
+
+    const trimmedNum = invoiceNumber.trim();
+    if (!trimmedNum || !customerName.trim() || totalAmount <= 0 || !dueDate) {
       setError('Please fill all mandatory fields with valid values.');
+      return;
+    }
+
+    if (existingInvoices.some((inv) => inv.invoiceNumber.toUpperCase() === trimmedNum.toUpperCase())) {
+      setError(`Invoice #${trimmedNum} already exists in your active workspace.`);
+      return;
+    }
+
+    const parsedDue = parseStrictDateOnly(dueDate);
+    if (!parsedDue) {
+      setError('Please enter a valid calendar Due Date.');
+      return;
+    }
+
+    const parsedIssue = parseStrictDateOnly(issueDate);
+    if (!parsedIssue) {
+      setError('Please enter a valid calendar Issue Date.');
+      return;
+    }
+
+    if (parsedDue < parsedIssue) {
+      setError('Payment Due Date cannot be earlier than the Invoice Issue Date.');
       return;
     }
 
@@ -81,7 +108,7 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
               Add New Invoice Record
             </h3>
             <p className="text-xs text-slate-500">
-              Input billing record for {profile.businessName}
+              Input billing record for {profile.businessName || 'your workspace'}
             </p>
           </div>
           <button
@@ -128,7 +155,7 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Total Amount (INR) <span className="text-rose-600">*</span>
@@ -137,6 +164,7 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
                 type="number"
                 required
                 min={1}
+                step="0.01"
                 value={totalAmount}
                 onChange={(e) => setTotalAmount(parseFloat(e.target.value) || 0)}
                 className="w-full text-xs font-mono p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
@@ -145,7 +173,20 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Payment Due Date <span className="text-rose-600">*</span>
+                Invoice Date <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+                className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Due Date <span className="text-rose-600">*</span>
               </label>
               <input
                 type="date"

@@ -188,8 +188,32 @@ export const CsvImportView: React.FC<CsvImportViewProps> = ({
           <span className={`px-2.5 py-1 rounded-md ${step === 'preview' ? 'bg-indigo-600 text-white font-semibold' : 'bg-slate-100 text-slate-600'}`}>
             3. Review & Import
           </span>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="ml-2 px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 border border-slate-200 rounded-md bg-white"
+          >
+            Cancel
+          </button>
         </div>
       </div>
+
+      {/* Visible Error Banner */}
+      {errorMessage && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="text-rose-600 hover:text-rose-800 font-semibold text-[11px] shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* STEP 1: UPLOAD */}
       {step === 'upload' && (
@@ -421,10 +445,38 @@ export const CsvImportView: React.FC<CsvImportViewProps> = ({
             </div>
 
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">Invoice / Issue Date (Optional)</label>
+              <select
+                value={mapping.issueDate || ''}
+                onChange={(e) => handleMappingChange('issueDate', e.target.value)}
+                className="w-full text-xs p-2 bg-white border border-slate-200 rounded-md"
+              >
+                <option value="">-- None (Defaults to Due Date) --</option>
+                {headers.map((h) => (
+                  <option key={h} value={h}>CSV: {h}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">Milestone / Scope (Optional)</label>
               <select
                 value={mapping.milestone || ''}
                 onChange={(e) => handleMappingChange('milestone', e.target.value)}
+                className="w-full text-xs p-2 bg-white border border-slate-200 rounded-md"
+              >
+                <option value="">-- None --</option>
+                {headers.map((h) => (
+                  <option key={h} value={h}>CSV: {h}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5 md:col-span-2">
+              <label className="text-xs font-semibold text-slate-700">Internal Notes / Remarks (Optional)</label>
+              <select
+                value={mapping.notes || ''}
+                onChange={(e) => handleMappingChange('notes', e.target.value)}
                 className="w-full text-xs p-2 bg-white border border-slate-200 rounded-md"
               >
                 <option value="">-- None --</option>
@@ -586,7 +638,11 @@ export const CsvImportView: React.FC<CsvImportViewProps> = ({
                         </td>
                         <td className="py-2.5 px-3">
                           {inv?.status ? (
-                            inv.status === 'overdue_45_plus' ? (
+                            inv.status === 'paid' ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
+                                Paid
+                              </span>
+                            ) : inv.status === 'overdue_45_plus' ? (
                               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-100 text-rose-800">
                                 45d+ Statutory
                               </span>

@@ -102,23 +102,7 @@ export class StorageService {
       // DYNAMIC CALENDAR RE-CALCULATION:
       // If a user re-opens the app 3 days later, due dates have aged by 3 days!
       // We re-evaluate daysOverdue and aging categories on every load.
-      invoices = invoices.map((inv) => {
-        const daysOverdue = calculateDaysOverdue(inv.dueDate);
-        const status = categorizeInvoiceAging(inv.totalAmount, inv.paidAmount, daysOverdue, inv.status === 'disputed');
-        const msmeStatus = evaluateMsmeStatutoryStatus(
-          profile.isMsmeRegistered, 
-          inv.isMsmeEligible, 
-          daysOverdue, 
-          status === 'paid',
-          status === 'disputed'
-        );
-        return {
-          ...inv,
-          daysOverdue,
-          status,
-          msmeStatutoryStatus: msmeStatus,
-        };
-      });
+      invoices = this.rehydrateInvoices(invoices, profile.isMsmeRegistered);
 
       return {
         workspaceId: this.workspaceId,
@@ -140,11 +124,39 @@ export class StorageService {
   }
 
   /**
+   * Recomputes deterministic calendar aging, remaining balance, and MSME compliance
+   * for an array of invoices based on today's calendar date.
+   */
+  public rehydrateInvoices(invoices: Invoice[], isMsmeRegistered: boolean): Invoice[] {
+    return invoices.map((inv) => {
+      const balanceAmount = Math.max(0, Math.round((inv.totalAmount - inv.paidAmount) * 100) / 100);
+      const daysOverdue = calculateDaysOverdue(inv.dueDate);
+      const status = categorizeInvoiceAging(inv.totalAmount, inv.paidAmount, daysOverdue, inv.status === 'disputed');
+      const msmeStatus = evaluateMsmeStatutoryStatus(
+        isMsmeRegistered,
+        inv.isMsmeEligible,
+        daysOverdue,
+        status === 'paid',
+        status === 'disputed'
+      );
+      return {
+        ...inv,
+        balanceAmount,
+        daysOverdue,
+        status,
+        msmeStatutoryStatus: msmeStatus,
+      };
+    });
+  }
+
+  /**
    * Saves updated company profile to storage.
    */
-  public saveProfile(profile: BusinessProfile): void {
+  public saveProfile(profile: BusinessProfile, shouldRecordAudit: boolean = true): void {
     localStorage.setItem(this.getKey('profile'), JSON.stringify(profile));
-    this.recordAudit('status_changed', `Updated business profile: ${profile.businessName || 'Unnamed'}`);
+    if (shouldRecordAudit) {
+      this.recordAudit('status_changed', `Updated business profile: ${profile.businessName || 'Unnamed'}`);
+    }
   }
 
   /**

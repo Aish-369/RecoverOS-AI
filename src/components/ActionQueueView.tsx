@@ -70,13 +70,25 @@ export const ActionQueueView: React.FC<ActionQueueViewProps> = ({
                       <span className="text-xs font-mono text-slate-500">
                         {act.invoiceNumber}
                       </span>
-                      {act.urgency === 'critical' ? (
+                      {matchedInv.status === 'disputed' ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700">
+                          Disputed · Paused
+                        </span>
+                      ) : act.daysOverdue <= 0 ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
+                          {act.daysOverdue === 0 ? 'Due Today' : `Due in ${Math.abs(act.daysOverdue)}d`}
+                        </span>
+                      ) : act.urgency === 'critical' ? (
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
                           Critical · {act.daysOverdue}d Overdue
                         </span>
-                      ) : (
+                      ) : act.urgency === 'high' ? (
                         <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-900">
                           High · {act.daysOverdue}d Overdue
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700">
+                          Follow-up · {act.daysOverdue}d Overdue
                         </span>
                       )}
                       <span className="text-[10px] text-slate-400 font-medium">

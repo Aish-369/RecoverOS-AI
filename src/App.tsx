@@ -41,7 +41,7 @@ import {
   RecoveryAction,
   AuditEvent 
 } from './types';
-import { storage } from './services/storageService';
+import { storage, DEFAULT_BLANK_PROFILE } from './services/storageService';
 import { api } from './services/apiService';
 import { 
   computeAgingSummary, 
@@ -182,26 +182,33 @@ export default function App() {
     showNotification(`Payment recorded for ${record.customerName} (${record.invoiceNumber})`);
   };
 
-  // Action Dispatched Handler (with contact update and follow-up tracking)
+  // Action Dispatched Handler (with contact update, follow-up tracking, and backend sync)
   const handleRecordActionDispatched = (
     invoice: Invoice, 
     channel: 'whatsapp' | 'email',
     updatedContact?: { phone?: string; email?: string }
   ) => {
+    let updatedInvoice: Invoice | null = null;
     setInvoices((prev) =>
       prev.map((inv) => {
         if (inv.id === invoice.id) {
-          return {
+          updatedInvoice = {
             ...inv,
             customerPhone: updatedContact?.phone || inv.customerPhone,
             customerEmail: updatedContact?.email || inv.customerEmail,
             followUpCount: (inv.followUpCount || 0) + 1,
             lastFollowUpDate: new Date().toISOString().split('T')[0],
+            updatedAt: new Date().toISOString(),
           };
+          return updatedInvoice;
         }
         return inv;
       })
     );
+
+    if (updatedInvoice) {
+      api.updateInvoice(storage.getWorkspaceId(), updatedInvoice);
+    }
 
     storage.recordAudit(
       'channel_opened',
@@ -220,8 +227,9 @@ export default function App() {
     showNotification(`Invoice #${updated.invoiceNumber} updated.`);
   };
 
-  // Dispute Management (Apply or Clear)
+  // Dispute Management (Apply or Clear with backend persistence)
   const handleConfirmDispute = (invoice: Invoice, isDisputed: boolean, reason?: string) => {
+    let updatedInvoice: Invoice | null = null;
     setInvoices((prev) =>
       prev.map((inv) => {
         if (inv.id === invoice.id) {
@@ -236,16 +244,22 @@ export default function App() {
             newStatus === 'paid',
             isDisputed
           );
-          return {
+          updatedInvoice = {
             ...inv,
             status: newStatus,
             msmeStatutoryStatus: newMsmeStatus,
             disputeReason: isDisputed ? reason : undefined,
+            updatedAt: new Date().toISOString(),
           };
+          return updatedInvoice;
         }
         return inv;
       })
     );
+
+    if (updatedInvoice) {
+      api.updateInvoice(storage.getWorkspaceId(), updatedInvoice);
+    }
 
     const auditType = isDisputed ? 'dispute_marked' : 'dispute_cleared';
     const desc = isDisputed 
@@ -278,25 +292,27 @@ export default function App() {
     showNotification(`Invoice ${newInv.invoiceNumber} added successfully.`);
   };
 
-  // Save Profile
+  // Save Profile & synchronize recomputed MSME statuses across workspace
   const handleSaveProfile = (updated: BusinessProfile) => {
     setProfile(updated);
     api.saveProfile(storage.getWorkspaceId(), updated);
 
-    // Recompute MSME statutory status across open invoices
-    setInvoices((prev) =>
-      prev.map((inv) => ({
-        ...inv,
-        isMsmeEligible: updated.isMsmeRegistered,
-        msmeStatutoryStatus: evaluateMsmeStatutoryStatus(
-          updated.isMsmeRegistered,
-          updated.isMsmeRegistered,
-          inv.daysOverdue,
-          inv.status === 'paid',
-          inv.status === 'disputed'
-        ),
-      }))
-    );
+    const recomputedInvoices = invoices.map((inv) => ({
+      ...inv,
+      isMsmeEligible: updated.isMsmeRegistered,
+      msmeStatutoryStatus: evaluateMsmeStatutoryStatus(
+        updated.isMsmeRegistered,
+        updated.isMsmeRegistered,
+        inv.daysOverdue,
+        inv.status === 'paid',
+        inv.status === 'disputed'
+      ),
+    }));
+
+    setInvoices(recomputedInvoices);
+    if (recomputedInvoices.length > 0) {
+      api.bulkImportInvoices(storage.getWorkspaceId(), recomputedInvoices, true);
+    }
     showNotification('Workspace profile and compliance settings updated.');
   };
 
@@ -312,9 +328,11 @@ export default function App() {
     showNotification('Loaded sample digital agency test fixtures (Studio Artix Pvt Ltd).');
   };
 
-  // Clear All Workspace Data
+  // Clear All Workspace Data (including profile state)
   const handleClearAllData = () => {
-    api.resetWorkspace(storage.getWorkspaceId());
+    const wsId = storage.getWorkspaceId();
+    api.resetWorkspace(wsId);
+    setProfile({ ...DEFAULT_BLANK_PROFILE, workspaceId: wsId });
     setInvoices([]);
     setPayments([]);
     setAuditLogs([]);
@@ -382,6 +400,7 @@ export default function App() {
               onOpenDraft={(inv, act) => setDraftTarget({ invoice: inv, action: act })}
               onOpenMarkPaid={(inv) => setMarkPaidTarget(inv)}
               onNavigateToInvoices={handleNavigateToInvoices}
+              onNavigateToActions={() => setCurrentTab('actions')}
               onNavigateToCsv={() => setCurrentTab('csv_import')}
               onOpenAddInvoice={() => setIsAddInvoiceOpen(true)}
               onSeedDemoData={handleSeedDemoData}
@@ -469,6 +488,7 @@ export default function App() {
       {isAddInvoiceOpen && (
         <AddInvoiceModal
           profile={profile}
+          existingInvoices={invoices}
           onClose={() => setIsAddInvoiceOpen(false)}
           onAddInvoice={handleAddInvoice}
         />

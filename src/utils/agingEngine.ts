@@ -481,8 +481,10 @@ export function generatePrioritizedActions(invoices: Invoice[]): RecoveryAction[
       score = 25;
       urgency = 'low';
       defaultTone = 'gentle';
-      reason = `Due in ${Math.abs(inv.daysOverdue)} days. Gentle advance reminder.`;
-      riskFactor = 'Upcoming due date';
+      reason = inv.daysOverdue === 0
+        ? 'Invoice is due today. Polite due-date check-in.'
+        : `Due in ${Math.abs(inv.daysOverdue)} days. Gentle advance reminder.`;
+      riskFactor = inv.daysOverdue === 0 ? 'Due today' : 'Upcoming due date';
     } else if (inv.daysOverdue <= 15) {
       score = 50 + Math.min(20, Math.floor(balance / 50000));
       urgency = 'medium';
